@@ -1,0 +1,242 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Dry Fruit Store - Cloud Sync</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+    <style>
+        body { background-color: #f4f6f9; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding-bottom: 50px; }
+        .main-container { max-width: 1100px; margin: 30px auto; }
+        .app-header { background: linear-gradient(to right, #2c3e50, #4ca1af); color: white; padding: 20px; border-radius: 10px 10px 0 0; display: flex; justify-content: space-between; align-items: center; }
+        .card { border: none; box-shadow: 0 4px 12px rgba(0,0,0,0.08); border-radius: 10px; margin-bottom: 20px; }
+        .btn-whatsapp { background-color: #25D366; color: white; border: none; }
+        .btn-whatsapp:hover { background-color: #128C7E; color: white; }
+        .profit-plus { color: #198754; font-weight: 700; }
+        .profit-minus { color: #dc3545; font-weight: 700; }
+        .table thead { background-color: #343a40; color: white; }
+        .bg-readonly { background-color: #e9ecef !important; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+<div class="container main-container">
+    <div class="card">
+        <div class="app-header">
+            <div>
+                <h3 class="m-0"><i class="fas fa-cloud"></i> Store Manager (Cloud)</h3>
+                <small id="syncStatus">Syncing with cloud...</small>
+            </div>
+            <button onclick="downloadBackup()" class="btn btn-light btn-sm fw-bold">
+                <i class="fas fa-download"></i> Download Backup
+            </button>
+        </div>
+
+        <div id="alertBox" class="alert alert-success m-3" style="display:none;"></div>
+
+        <div class="card-body bg-white">
+            <form onsubmit="handleFormSubmit(event)" id="productForm">
+                <input type="hidden" id="editKey"> <div class="row g-3">
+                    <div class="col-md-1">
+                        <label class="form-label fw-bold text-secondary">S.No</label>
+                        <input type="number" class="form-control bg-readonly" id="prodSerial" readonly>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold text-secondary">Product Name</label>
+                        <input type="text" class="form-control" id="prodName" placeholder="e.g. Cashew W240" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-bold text-secondary">Purchase (₹)</label>
+                        <input type="number" class="form-control" id="prodBuy" placeholder="0" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-bold text-secondary">Selling (₹)</label>
+                        <input type="number" class="form-control" id="prodSell" placeholder="0" required>
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <button type="submit" class="btn btn-primary w-100 fw-bold" id="saveBtn">
+                            <i class="fas fa-plus-circle"></i> Add Item
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="input-group mb-3 shadow-sm">
+        <span class="input-group-text bg-white border-0"><i class="fas fa-search text-muted"></i></span>
+        <input type="text" id="searchInput" class="form-control border-0" placeholder="Search inventory..." onkeyup="renderTable()">
+    </div>
+
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0 align-middle">
+                <thead class="table-dark">
+                    <tr>
+                        <th class="ps-3">S.No</th>
+                        <th>Date</th>
+                        <th>Product Name</th>
+                        <th>Purchase</th>
+                        <th>Selling</th>
+                        <th>Profit/kg</th>
+                        <th class="text-center">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="inventoryTable"></tbody>
+            </table>
+        </div>
+        <div id="emptyState" class="text-center p-5 text-muted" style="display:none;">
+            <h2><i class="fas fa-box-open"></i></h2>
+            <p>No products found in inventory.</p>
+        </div>
+    </div>
+</div>
+
+<script>
+   // Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyB2USO0ISTEWrfTYI6Ldos4P85qB5cOsTQ",
+  authDomain: "dryfruitstore-d43ec.firebaseapp.com",
+  databaseURL: "https://dryfruitstore-d43ec-default-rtdb.firebaseio.com",
+  projectId: "dryfruitstore-d43ec",
+  storageBucket: "dryfruitstore-d43ec.firebasestorage.app",
+  messagingSenderId: "135307905575",
+  appId: "1:135307905575:web:7b06d9a015c214de7a1c02",
+  measurementId: "G-ZFS7TJXEWL"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
+
+    // Initialize Firebase
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    const inventoryRef = db.ref('inventory');
+
+    let inventoryData = {}; // Using object for Firebase
+
+    // --- 2. Real-time Listener (Interconnect PC & Mobile) ---
+    inventoryRef.on('value', (snapshot) => {
+        inventoryData = snapshot.val() || {};
+        document.getElementById('syncStatus').innerHTML = '<i class="fas fa-check-circle"></i> Connected & Synced';
+        updateNextSerial();
+        renderTable();
+    });
+
+    function updateNextSerial() {
+        const items = Object.values(inventoryData);
+        if (items.length === 0) {
+            document.getElementById('prodSerial').value = 1;
+        } else {
+            const maxSno = Math.max(...items.map(i => parseInt(i.sno) || 0));
+            document.getElementById('prodSerial').value = maxSno + 1;
+        }
+    }
+
+    function handleFormSubmit(event) {
+        event.preventDefault();
+        const key = document.getElementById('editKey').value;
+        const product = {
+            sno: document.getElementById('prodSerial').value,
+            name: document.getElementById('prodName').value,
+            buy: parseFloat(document.getElementById('prodBuy').value),
+            sell: parseFloat(document.getElementById('prodSell').value),
+            date: key ? inventoryData[key].date : new Date().toLocaleDateString('en-IN')
+        };
+
+        if (key) {
+            // Update existing
+            inventoryRef.child(key).update(product);
+            document.getElementById('editKey').value = "";
+            document.getElementById('saveBtn').innerHTML = '<i class="fas fa-plus-circle"></i> Add Item';
+            document.getElementById('saveBtn').classList.replace('btn-warning', 'btn-primary');
+            showAlert('Updated in Cloud!', 'success');
+        } else {
+            // Add new
+            inventoryRef.push(product);
+            showAlert('Saved to Cloud!', 'success');
+        }
+        document.getElementById('productForm').reset();
+    }
+
+    function renderTable() {
+        const tbody = document.getElementById('inventoryTable');
+        const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+        tbody.innerHTML = '';
+        let count = 0;
+
+        Object.keys(inventoryData).forEach(key => {
+            const item = inventoryData[key];
+            if (item.name.toLowerCase().includes(searchTerm)) {
+                count++;
+                const profit = item.sell - item.buy;
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="ps-3 text-muted">#${item.sno}</td>
+                        <td class="text-muted small">${item.date}</td>
+                        <td class="fw-bold">${item.name}</td>
+                        <td>₹${item.buy}</td>
+                        <td class="fw-bold">₹${item.sell}</td>
+                        <td class="${profit >= 0 ? 'profit-plus' : 'profit-minus'}">₹${profit}</td>
+                        <td class="text-center">
+                            <button class="btn btn-sm btn-outline-primary me-1" onclick="editProduct('${key}')"><i class="fas fa-pencil-alt"></i></button>
+                            <button class="btn btn-sm btn-outline-danger me-1" onclick="deleteProduct('${key}')"><i class="fas fa-trash"></i></button>
+                            <button class="btn btn-sm btn-whatsapp" onclick="shareWhatsapp('${key}')"><i class="fab fa-whatsapp"></i> Share</button>
+                        </td>
+                    </tr>`;
+            }
+        });
+        document.getElementById('emptyState').style.display = count === 0 ? 'block' : 'none';
+    }
+
+    window.editProduct = (key) => {
+        const item = inventoryData[key];
+        document.getElementById('prodSerial').value = item.sno;
+        document.getElementById('prodName').value = item.name;
+        document.getElementById('prodBuy').value = item.buy;
+        document.getElementById('prodSell').value = item.sell;
+        document.getElementById('editKey').value = key;
+        document.getElementById('saveBtn').innerHTML = '<i class="fas fa-save"></i> Update Cloud';
+        document.getElementById('saveBtn').classList.replace('btn-primary', 'btn-warning');
+        window.scrollTo(0,0);
+    };
+
+    window.deleteProduct = (key) => {
+        if(confirm("Delete from cloud?")) inventoryRef.child(key).remove();
+    };
+
+    window.shareWhatsapp = (key) => {
+        const item = inventoryData[key];
+        const text = `*Inventory Details - ${item.date}*%0aProduct: *${item.name}*%0aPurchase: *₹${item.buy}*%0aSelling: *₹${item.sell}*%0aProfit: *₹${item.sell - item.buy}*`;
+        window.open(`https://wa.me/?text=${text}`, '_blank');
+    };
+
+    function showAlert(msg, type) {
+        const box = document.getElementById('alertBox');
+        box.className = `alert alert-${type} m-3`; box.innerText = msg; box.style.display = 'block';
+        setTimeout(() => box.style.display = 'none', 2500);
+    }
+
+    window.downloadBackup = () => {
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(inventoryData));
+        const anchor = document.createElement('a');
+        anchor.setAttribute("href", dataStr);
+        anchor.setAttribute("download", "Cloud_Backup.json");
+        anchor.click();
+    };
+</script>
+</body>
+</html>
